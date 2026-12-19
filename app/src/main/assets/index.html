@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>KABOSHA LUDO</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#243b5b,#0e1728 70%);color:#fff;font-family:Tahoma,Arial;min-height:100vh;display:flex;justify-content:center}
+.app{width:min(100%,560px);padding:14px;display:flex;flex-direction:column;gap:12px}
+header{text-align:center;padding:8px}.logo{font-size:30px;font-weight:900;letter-spacing:1px;color:#ffd45b;text-shadow:0 3px 0 #8a4c13}.sub{color:#c7d5e8;font-size:13px;margin-top:5px}
+.panel{background:#17263b;border:1px solid #344a66;border-radius:18px;padding:12px;box-shadow:0 8px 25px #0005}
+.controls{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+select,button{border:0;border-radius:12px;padding:11px 14px;font-weight:bold;font-size:14px}
+select{background:#263d59;color:white;flex:1}
+button{background:#ffc84a;color:#30200a;box-shadow:0 3px 0 #a66a19;cursor:pointer}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 #a66a19}
+#board{width:100%;aspect-ratio:1;background:#f5f1e7;border-radius:14px;display:block;touch-action:manipulation}
+.status{text-align:center;font-weight:bold;min-height:25px;color:#ffe18a}
+.bottom{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dice{font-size:36px;width:64px;height:64px;display:grid;place-items:center;background:#fff;color:#17263b;border-radius:14px;box-shadow:0 4px 0 #9aa5b2}
+.info{font-size:13px;color:#d8e3f0;line-height:1.7;flex:1}
+.players{display:flex;gap:6px;flex-wrap:wrap}.tag{padding:6px 9px;border-radius:9px;font-size:12px;background:#263d59}
+@media(max-height:760px){.app{gap:7px;padding:8px}.logo{font-size:24px}header{padding:2px}}
+</style></head>
+<body><main class="app">
+<header><div class="logo">KABOSHA LUDO</div><div class="sub">لعبة لودو بدون إنترنت</div></header>
+<section class="panel controls">
+<select id="mode"><option value="2">لاعبان</option><option value="3">3 لاعبين</option><option value="4" selected>4 لاعبين</option><option value="ai">ضد الكمبيوتر</option></select>
+<button id="new">لعبة جديدة</button>
+</section>
+<section class="panel"><canvas id="board" width="600" height="600"></canvas></section>
+<section class="panel">
+<div class="status" id="status">اضغط على النرد لبدء اللعب</div>
+<div class="bottom"><div class="dice" id="dice">🎲</div><div class="info" id="info">اضغط على النرد، ثم اختر قطعة لتحريكها. تحتاج إلى 6 لإخراج القطعة من المنزل.</div></div>
+<div class="players" id="players"></div>
+</section>
+</main>
+<script>
+const cvs=document.getElementById('board'),ctx=cvs.getContext('2d');
+const colors=['#e74747','#20a86b','#f2c331','#397be8'];
+const names=['الأحمر','الأخضر','الأصفر','الأزرق'];
+const homes=[[[55,55],[245,55],[55,245],[245,245]],[[355,55],[545,55],[355,245],[545,245]],[[355,355],[545,355],[355,545],[545,545]],[[55,355],[245,355],[55,545],[245,545]]];
+const path=[];
+for(let x=150;x<=250;x+=50)path.push([x,25]);
+for(let y=75;y<=250;y+=50)path.push([275,y]);
+for(let y=275;y>=175;y-=50)path.push([575,y]);
+for(let x=525;x>=350;x-=50)path.push([x,275]);
+for(let x=350;x<=450;x+=50)path.push([x,575]);
+for(let y=525;y>=350;y-=50)path.push([325,y]);
+for(let y=350;y<=450;y+=50)path.push([25,y]);
+for(let x=75;x<=250;x+=50)path.push([x,325]);
+const starts=[0,13,26,39];
+let count=4,turn=0,roll=null,players=[],selected=null,gameOver=false;
+function setup(){
+ let m=document.getElementById('mode').value;count=m==='ai'?2:+m;
+ players=Array.from({length:count},(_,p)=>({pieces:[-1,-1,-1,-1],done:0}));
+ turn=0;roll=null;selected=null;gameOver=false;
+ document.getElementById('dice').textContent='🎲';status('دور '+names[turn]);
+ draw();renderPlayers();
+}
+function status(t){document.getElementById('status').textContent=t}
+function renderPlayers(){document.getElementById('players').innerHTML=Array.from({length:count},(_,i)=>`<span class="tag" style="border-right:5px solid ${colors[i]}">${names[i]}: ${players[i].done}/4</span>`).join('')}
+function cell(i){return path[i%path.length]}
+function draw(){
+ ctx.clearRect(0,0,600,600);ctx.fillStyle='#f6f0df';ctx.fillRect(0,0,600,600);
+ // four home quadrants
+ const boxes=[[0,0],[300,0],[300,300],[0,300]];
+ boxes.forEach(([x,y],i)=>{ctx.fillStyle=colors[i];ctx.globalAlpha=.95;ctx.fillRect(x+8,y+8,284,284);ctx.globalAlpha=1;ctx.fillStyle='#fff';ctx.fillRect(x+55,y+55,190,190);});
+ // center cross
+ ctx.fillStyle='#f9f5e9';ctx.fillRect(250,0,100,600);ctx.fillRect(0,250,600,100);
+ // track circles
+ path.forEach(([x,y],i)=>{ctx.beginPath();ctx.fillStyle='#fff';ctx.strokeStyle='#b6b3aa';ctx.lineWidth=2;ctx.arc(x,y,18,0,Math.PI*2);ctx.fill();ctx.stroke();if(starts.includes(i)){ctx.beginPath();ctx.fillStyle=colors[starts.indexOf(i)];ctx.arc(x,y,9,0,Math.PI*2);ctx.fill();}});
+ // center triangles
+ ctx.fillStyle=colors[0];ctx.beginPath();ctx.moveTo(250,250);ctx.lineTo(300,300);ctx.lineTo(250,350);ctx.fill();
+ ctx.fillStyle=colors[1];ctx.beginPath();ctx.moveTo(350,250);ctx.lineTo(300,300);ctx.lineTo(250,250);ctx.fill();
+ ctx.fillStyle=colors[2];ctx.beginPath();ctx.moveTo(350,350);ctx.lineTo(300,300);ctx.lineTo(350,250);ctx.fill();
+ ctx.fillStyle=colors[3];ctx.beginPath();ctx.moveTo(250,350);ctx.lineTo(300,300);ctx.lineTo(350,350);ctx.fill();
+ // home bases and pieces
+ players.forEach((pl,p)=>pl.pieces.forEach((pos,j)=>{
+ let x,y;
+ if(pos===-1){let [bx,by]=boxes[p];x=bx+105+(j%2)*90;y=by+105+Math.floor(j/2)*90;}
+ else if(pos>=path.length){x=300+(p===0?-22:p===1?22:p===2?22:-22);y=300+(p===0?-22:p===1?-22:p===2?22:22);}
+ else {let c=cell((starts[p]+pos)%path.length);x=c[0];y=c[1];}
+ ctx.beginPath();ctx.fillStyle=colors[p];ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.arc(x,y,15,0,Math.PI*2);ctx.fill();ctx.stroke();
+ ctx.fillStyle='#fff';ctx.font='bold 13px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(j+1,x,y);
+ }));
+}
+function rollDice(){
+ if(gameOver||roll!==null)return;
+ roll=1+Math.floor(Math.random()*6);document.getElementById('dice').textContent=['','⚀','⚁','⚂','⚃','⚄','⚅'][roll];
+ let movable=players[turn].pieces.map((v,i)=>(v===-1?roll===6:v<path.length-1+6)?i:-1).filter(i=>i>=0);
+ if(!movable.length){status('لا توجد حركة — الدور التالي');setTimeout(next,850);return;}
+ status('ظهر '+roll+' — اختر قطعة '+names[turn]);
+ if(document.getElementById('mode').value==='ai'&&turn===1){setTimeout(()=>movePiece(movable[0]),700);}
+}
+function movePiece(i){
+ if(roll===null||gameOver)return;
+ let pl=players[turn],v=pl.pieces[i];
+ if(v===-1){if(roll!==6)return;pl.pieces[i]=0;}
+ else pl.pieces[i]=v+roll;
+ if(pl.pieces[i]>=path.length-1){pl.pieces[i]=path.length;pl.done++;}
+ else if(pl.pieces[i]>=0){
+   let landed=(starts[turn]+pl.pieces[i])%path.length;
+   if(!starts.includes(landed)){
+    players.forEach((other,p)=>{if(p!==turn)other.pieces=other.pieces.map(q=>q>=0&&q<path.length&&(starts[p]+q)%path.length===landed?-1:q);});
+   }
+ }
+ draw();renderPlayers();
+ if(pl.done===4){gameOver=true;status('🏆 فاز '+names[turn]+'!');return;}
+ let extra=roll===6;roll=null;document.getElementById('dice').textContent='🎲';
+ if(!extra)next();else status('رائع! حصلت على دور إضافي');
+}
+function next(){roll=null;turn=(turn+1)%count;document.getElementById('dice').textContent='🎲';status('دور '+names[turn]);if(document.getElementById('mode').value==='ai'&&turn===1)setTimeout(rollDice,700);}
+cvs.addEventListener('click',e=>{
+ if(roll===null)return;let r=cvs.getBoundingClientRect(),x=(e.clientX-r.left)*600/r.width,y=(e.clientY-r.top)*600/r.height;
+ let pl=players[turn];let options=pl.pieces.map((v,i)=>{let px,py;if(v===-1){let [bx,by]=boxes[turn];px=bx+105+(i%2)*90;py=by+105+Math.floor(i/2)*90;}else if(v>=path.length){px=300;py=300;}else{let c=cell((starts[turn]+v)%path.length);px=c[0];py=c[1];}return {i,d:Math.hypot(px-x,py-y),v};}).filter(o=>o.d<28&& (o.v===-1?roll===6:o.v<path.length-1+6));
+ if(options.length)movePiece(options[0].i);
+});
+document.getElementById('dice').addEventListener('click',rollDice);
+document.getElementById('new').addEventListener('click',setup);
+setup();
+</script></body></html>
